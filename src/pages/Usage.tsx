@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
-import { ScanLine, ClipboardList, AlertTriangle, Check, X, Play, Square } from 'lucide-react';
+import { ScanLine, ClipboardList, AlertTriangle, Check, X, Play, Square, Package } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useAuthStore } from '../store/auth.js';
 import { URGENCY_LABELS, URGENCY_COLORS, FAULT_STATUS_LABELS, FAULT_STATUS_COLORS, formatDateTime, toast } from '../lib/utils.js';
-import type { UsageLog, FaultReport, Equipment } from '../../shared/types.js';
+import type { UsageLog, FaultReport, Equipment, Consumable } from '../../shared/types.js';
 
 export default function UsagePage() {
   const { user } = useAuthStore();
@@ -17,10 +17,21 @@ export default function UsagePage() {
   const [logForm, setLogForm] = useState({ experiment_content: '', equipment_status: '正常', has_anomaly: false, sample_count: 0 });
   const [showFaultModal, setShowFaultModal] = useState(false);
   const [faultForm, setFaultForm] = useState({ equipment_id: '', description: '', urgency: 'medium' });
+  const [consumables, setConsumables] = useState<Consumable[]>([]);
+  const [consumableUsage, setConsumableUsage] = useState<Record<number, number>>({});
 
   useEffect(() => {
     loadData();
   }, []);
+
+  useEffect(() => {
+    if (activeLog) {
+      api.consumables.list({ equipment_id: activeLog.equipment_id }).then(setConsumables).catch(() => setConsumables([]));
+    } else {
+      setConsumables([]);
+      setConsumableUsage({});
+    }
+  }, [activeLog]);
 
   const loadData = async () => {
     try {
@@ -59,9 +70,12 @@ export default function UsagePage() {
     if (!activeLog) return;
     try {
       await api.usage.checkout({ log_id: activeLog.id, ...logForm });
+      const usageEntries = Object.entries(consumableUsage).filter(([, qty]) => qty > 0);
+      await Promise.all(usageEntries.map(([id, quantity]) => api.consumables.recordUsage(Number(id), { quantity, usage_log_id: activeLog.id })));
       toast('使用日志已提交', 'success');
       setActiveLog(null);
       setLogForm({ experiment_content: '', equipment_status: '正常', has_anomaly: false, sample_count: 0 });
+      setConsumableUsage({});
       loadData();
     } catch (err: any) {
       toast(err.message, 'error');
@@ -154,6 +168,28 @@ export default function UsagePage() {
                     <input type="checkbox" className="rounded" checked={logForm.has_anomaly} onChange={e => setLogForm({ ...logForm, has_anomaly: e.target.checked })} />
                     <span className="text-sm text-slate-700">存在异常情况</span>
                   </label>
+                  {consumables.length > 0 && (
+                    <div className="border border-slate-200 rounded-lg p-4 space-y-3">
+                      <div className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+                        <Package size={16} />
+                        <span>耗材消耗</span>
+                      </div>
+                      {consumables.map(c => (
+                        <div key={c.id} className="flex items-center gap-3">
+                          <span className="flex-1 text-sm text-slate-600">{c.name}</span>
+                          <span className="text-xs text-slate-400">库存: {c.current_stock}{c.unit}</span>
+                          <input
+                            type="number"
+                            className="input w-20 text-sm"
+                            min={0}
+                            max={c.current_stock}
+                            value={consumableUsage[c.id] || 0}
+                            onChange={e => setConsumableUsage({ ...consumableUsage, [c.id]: Number(e.target.value) })}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   <button type="submit" className="btn-primary w-full">
                     <Square size={16} className="mr-1" />结束使用并提交日志
                   </button>

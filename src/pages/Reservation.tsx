@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
-import { Plus, Check, X, Clock, XCircle, CalendarPlus, FileX, CalendarX } from 'lucide-react';
+import { Plus, Check, X, Clock, XCircle, CalendarPlus, FileX, CalendarX, Users, FolderOpen } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useAuthStore } from '../store/auth.js';
-import { CATEGORY_LABELS, RESERVATION_STATUS_LABELS, RESERVATION_STATUS_COLORS, TIME_SLOT_LABELS, formatDate, toast } from '../lib/utils.js';
-import type { Reservation, Equipment, User } from '../../shared/types.js';
+import { CATEGORY_LABELS, RESERVATION_STATUS_LABELS, RESERVATION_STATUS_COLORS, WAITLIST_STATUS_LABELS, WAITLIST_STATUS_COLORS, TIME_SLOT_LABELS, formatDate, toast } from '../lib/utils.js';
+import type { Reservation, Equipment, User, Waitlist, Project } from '../../shared/types.js';
 
 export default function ReservationPage() {
   const { user } = useAuthStore();
@@ -12,13 +12,31 @@ export default function ReservationPage() {
   const [showModal, setShowModal] = useState(false);
   const [equipment, setEquipment] = useState<Equipment[]>([]);
   const [tutors, setTutors] = useState<User[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
   const [formData, setFormData] = useState<any>({});
   const [submitting, setSubmitting] = useState(false);
-  const [activeTab, setActiveTab] = useState<'list' | 'approve'>('list');
+  const [activeTab, setActiveTab] = useState<'list' | 'approve' | 'waitlist'>('list');
+  const [waitlist, setWaitlist] = useState<Waitlist[]>([]);
+  const [slotAvailable, setSlotAvailable] = useState<boolean | null>(null);
+  const [waitlistCount, setWaitlistCount] = useState<number>(0);
 
   useEffect(() => {
     loadData();
   }, [filter]);
+
+  useEffect(() => {
+    if (activeTab === 'waitlist') loadWaitlist();
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (formData.equipment_id && formData.reserve_date && formData.time_slot) {
+      checkSlotAvailability();
+      checkWaitlistCount();
+    } else {
+      setSlotAvailable(null);
+      setWaitlistCount(0);
+    }
+  }, [formData.equipment_id, formData.reserve_date, formData.time_slot]);
 
   const loadData = async () => {
     try {
@@ -26,9 +44,14 @@ export default function ReservationPage() {
       if (filter !== 'all') params.status = filter;
       const data = await api.reservations.list(params);
       setReservations(data);
-      const [eq, us] = await Promise.all([api.equipment.list({ status: 'normal' }), api.auth.users()]);
+      const [eq, us, proj] = await Promise.all([
+        api.equipment.list({ status: 'normal' }),
+        api.auth.users(),
+        user?.role === 'student' ? api.projects.list() : Promise.resolve([])
+      ]);
       setEquipment(eq);
       setTutors(us.filter(u => u.role === 'tutor'));
+      setProjects(proj);
     } catch (err: any) {
       toast(err.message, 'error');
     }
@@ -70,6 +93,56 @@ export default function ReservationPage() {
     catch (err: any) { toast(err.message, 'error'); }
   };
 
+  const loadWaitlist = async () => {
+    try {
+      const data = await api.waitlist.list();
+      setWaitlist(data);
+    } catch (err: any) {
+      toast(err.message, 'error');
+    }
+  };
+
+  const checkSlotAvailability = async () => {
+    try {
+      const result = await api.reservations.check(formData.equipment_id, formData.reserve_date, formData.time_slot);
+      setSlotAvailable(result.available);
+    } catch {
+      setSlotAvailable(null);
+    }
+  };
+
+  const checkWaitlistCount = async () => {
+    try {
+      const data = await api.waitlist.list({ equipment_id: formData.equipment_id, reserve_date: formData.reserve_date, time_slot: formData.time_slot, status: 'waiting' });
+      setWaitlistCount(data.length);
+    } catch {
+      setWaitlistCount(0);
+    }
+  };
+
+  const handleWaitlistJoin = async () => {
+    setSubmitting(true);
+    try {
+      await api.waitlist.join(formData);
+      toast('已加入候补', 'success');
+      setShowModal(false);
+      setFormData({});
+      setSlotAvailable(null);
+      setWaitlistCount(0);
+      loadWaitlist();
+    } catch (err: any) {
+      toast(err.message, 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleWaitlistCancel = async (id: number) => {
+    if (!confirm('确认退出候补？')) return;
+    try { await api.waitlist.cancel(id); toast('已退出候补', 'success'); loadWaitlist(); }
+    catch (err: any) { toast(err.message, 'error'); }
+  };
+
   const pendingList = reservations.filter(r => r.status === 'pending');
   const filtered = filter !== 'all' ? reservations : reservations;
 
@@ -77,9 +150,9 @@ export default function ReservationPage() {
     <div className="space-y-6">
       <div className="card p-4 flex flex-wrap items-center gap-3">
         <div className="flex rounded-lg border border-slate-200 overflow-hidden">
-          {(['list', 'approve'] as const).map(t => (
+          {(['list', 'approve', ...(user?.role === 'student' ? ['waitlist' as const] : [])] as const).map(t => (
             <button key={t} className={`px-4 py-2 text-sm font-medium transition-colors ${activeTab === t ? 'bg-slate-800 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`} onClick={() => setActiveTab(t)}>
-              {t === 'list' ? '预约列表' : `待审批 (${pendingList.length})`}
+              {t === 'list' ? '预约列表' : t === 'approve' ? `待审批 (${pendingList.length})` : '我的候补'}
             </button>
           ))}
         </div>
@@ -130,19 +203,47 @@ export default function ReservationPage() {
             )}
           </div>
         )
+      ) : activeTab === 'waitlist' ? (
+        <div className="card">
+          {waitlist.length === 0 ? (
+            <p className="text-slate-400 text-sm py-12 text-center">暂无候补记录</p>
+          ) : (
+            <table className="table">
+              <thead><tr><th>设备名称</th><th>预约日期</th><th>时段</th><th>目的</th><th>排队位置</th><th>状态</th><th>操作</th></tr></thead>
+              <tbody>
+                {waitlist.map(w => (
+                  <tr key={w.id}>
+                    <td className="font-medium">{w.equipment_name}</td>
+                    <td>{formatDate(w.reserve_date)}</td>
+                    <td>{TIME_SLOT_LABELS[w.time_slot].split(' ')[0]}</td>
+                    <td className="max-w-xs truncate">{w.purpose}</td>
+                    <td>{w.position ?? '-'}</td>
+                    <td><span className={`badge ${WAITLIST_STATUS_COLORS[w.status]}`}>{WAITLIST_STATUS_LABELS[w.status]}</span></td>
+                    <td>
+                      {w.status === 'waiting' && (
+                        <button className="btn-secondary h-7 text-xs" onClick={() => handleWaitlistCancel(w.id)}>取消</button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
       ) : (
         <div className="card">
           {filtered.length === 0 ? (
             <p className="text-slate-400 text-sm py-12 text-center">暂无预约记录</p>
           ) : (
             <table className="table">
-              <thead><tr><th>设备</th><th>学生</th><th>导师</th><th>日期</th><th>时段</th><th>目的</th><th>状态</th><th>操作</th></tr></thead>
+              <thead><tr><th>设备</th><th>学生</th><th>导师</th><th>关联项目</th><th>日期</th><th>时段</th><th>目的</th><th>状态</th><th>操作</th></tr></thead>
               <tbody>
                 {filtered.map(r => (
                   <tr key={r.id}>
                     <td className="font-medium">{r.equipment_name}</td>
                     <td>{r.student_name}</td>
                     <td>{r.tutor_name}</td>
+                    <td>{r.project_name ? <span className="badge bg-sky-100 text-sky-700">{r.project_name}</span> : '-'}</td>
                     <td>{formatDate(r.reserve_date)}</td>
                     <td>{TIME_SLOT_LABELS[r.time_slot].split(' ')[0]}</td>
                     <td className="max-w-xs truncate">{r.purpose}</td>
@@ -198,6 +299,18 @@ export default function ReservationPage() {
                   </select>
                 </div>
               </div>
+              {slotAvailable === false && (
+                <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 flex items-center justify-between">
+                  <span className="text-sm text-amber-700">该时段已被预约，您可以选择加入候补</span>
+                  <button type="button" className="btn-secondary h-8 text-xs" disabled={submitting} onClick={handleWaitlistJoin}>加入候补</button>
+                </div>
+              )}
+              {waitlistCount > 0 && slotAvailable !== false && (
+                <div className="flex items-center gap-1 text-xs text-slate-500">
+                  <Users size={14} />
+                  <span>当前排队 {waitlistCount} 人</span>
+                </div>
+              )}
               <div>
                 <label className="label">使用目的 *</label>
                 <textarea className="input min-h-[80px]" placeholder="请详细描述实验或使用目的" value={formData.purpose || ''} onChange={e => setFormData({ ...formData, purpose: e.target.value })} />

@@ -98,6 +98,46 @@ export function formatDateTime(dateStr: string | Date) {
   });
 }
 
+export const BORROW_STATUS_LABELS: Record<string, string> = {
+  pending: '待审批',
+  approved: '已批准',
+  rejected: '已驳回',
+  returned: '已归还',
+};
+
+export const BORROW_STATUS_COLORS: Record<string, string> = {
+  pending: 'bg-amber-100 text-amber-700',
+  approved: 'bg-emerald-100 text-emerald-700',
+  rejected: 'bg-red-100 text-red-700',
+  returned: 'bg-slate-100 text-slate-700',
+};
+
+export const WAITLIST_STATUS_LABELS: Record<string, string> = {
+  waiting: '排队中',
+  promoted: '已转正',
+  cancelled: '已取消',
+};
+
+export const WAITLIST_STATUS_COLORS: Record<string, string> = {
+  waiting: 'bg-amber-100 text-amber-700',
+  promoted: 'bg-emerald-100 text-emerald-700',
+  cancelled: 'bg-slate-100 text-slate-500',
+};
+
+export const REPORT_DIMENSION_LABELS: Record<string, string> = {
+  equipment: '按设备',
+  user: '按用户',
+  lab: '按实验室',
+  time: '按时间段',
+};
+
+export const REPORT_METRIC_LABELS: Record<string, string> = {
+  usage_count: '使用次数',
+  usage_duration: '使用时长',
+  fault_count: '故障次数',
+  maintenance_cost: '维护成本',
+};
+
 export function toast(message: string, type: 'success' | 'error' | 'info' = 'info') {
   const el = document.createElement('div');
   const bg = type === 'success' ? 'bg-emerald-600' : type === 'error' ? 'bg-red-600' : 'bg-slate-800';

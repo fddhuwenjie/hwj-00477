@@ -1,6 +1,8 @@
 import type {
   User, Equipment, Reservation, UsageLog, FaultReport,
-  Training, TrainingQualification, MaintenancePlan, MaintenanceRecord
+  Training, TrainingQualification, MaintenancePlan, MaintenanceRecord,
+  EquipmentBorrow, Project, Consumable, ConsumableUsage, ConsumableRestock,
+  Waitlist, ReportTemplate
 } from '../../shared/types.js';
 
 const BASE_URL = '/api';
@@ -74,6 +76,8 @@ export const api = {
       request<void>(`/reservations/${id}/reject`, { method: 'PUT' }),
     cancel: (id: number) =>
       request<void>(`/reservations/${id}/cancel`, { method: 'PUT' }),
+    autoCancelTimeout: () =>
+      request<{ cancelled: number[] }>('/reservations/auto-cancel-timeout', { method: 'POST' }),
   },
   usage: {
     checkin: (data: { equipment_id: number; reservation_id?: number }) =>
@@ -128,6 +132,85 @@ export const api = {
     dueSoon: (days?: number) => {
       const qs = days ? `?days=${days}` : '';
       return request<MaintenancePlan[]>(`/maintenance/due-soon${qs}`);
+    },
+  },
+  borrows: {
+    list: (params?: Record<string, any>) => {
+      const qs = params ? '?' + new URLSearchParams(params as any).toString() : '';
+      return request<EquipmentBorrow[]>(`/borrows${qs}`);
+    },
+    create: (data: any) =>
+      request<EquipmentBorrow>('/borrows', { method: 'POST', body: JSON.stringify(data) }),
+    approve: (id: number) =>
+      request<EquipmentBorrow>(`/borrows/${id}/approve`, { method: 'PUT' }),
+    reject: (id: number) =>
+      request<void>(`/borrows/${id}/reject`, { method: 'PUT' }),
+    returnBorrow: (id: number) =>
+      request<EquipmentBorrow>(`/borrows/${id}/return`, { method: 'PUT' }),
+  },
+  projects: {
+    list: () => request<Project[]>('/projects'),
+    get: (id: number) => request<Project>(`/projects/${id}`),
+    create: (data: any) =>
+      request<Project>('/projects', { method: 'POST', body: JSON.stringify(data) }),
+    update: (id: number, data: any) =>
+      request<Project>(`/projects/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+    remove: (id: number) => request<void>(`/projects/${id}`, { method: 'DELETE' }),
+    addMember: (projectId: number, studentId: number) =>
+      request<void>(`/projects/${projectId}/members`, { method: 'POST', body: JSON.stringify({ student_id: studentId }) }),
+    removeMember: (projectId: number, studentId: number) =>
+      request<void>(`/projects/${projectId}/members/${studentId}`, { method: 'DELETE' }),
+    addEquipment: (projectId: number, equipmentId: number) =>
+      request<void>(`/projects/${projectId}/equipment`, { method: 'POST', body: JSON.stringify({ equipment_id: equipmentId }) }),
+    removeEquipment: (projectId: number, equipmentId: number) =>
+      request<void>(`/projects/${projectId}/equipment/${equipmentId}`, { method: 'DELETE' }),
+    usageStats: (id: number) => request<any>(`/projects/${id}/usage-stats`),
+  },
+  consumables: {
+    list: (params?: Record<string, any>) => {
+      const qs = params ? '?' + new URLSearchParams(params as any).toString() : '';
+      return request<Consumable[]>(`/consumables${qs}`);
+    },
+    get: (id: number) => request<Consumable>(`/consumables/${id}`),
+    create: (data: any) =>
+      request<Consumable>('/consumables', { method: 'POST', body: JSON.stringify(data) }),
+    update: (id: number, data: any) =>
+      request<Consumable>(`/consumables/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+    remove: (id: number) => request<void>(`/consumables/${id}`, { method: 'DELETE' }),
+    recordUsage: (id: number, data: any) =>
+      request<any>(`/consumables/${id}/usage`, { method: 'POST', body: JSON.stringify(data) }),
+    usageHistory: (id: number) => request<ConsumableUsage[]>(`/consumables/${id}/usage-history`),
+    restock: (id: number, data: any) =>
+      request<any>(`/consumables/${id}/restock`, { method: 'POST', body: JSON.stringify(data) }),
+    restockHistory: (id: number) => request<ConsumableRestock[]>(`/consumables/${id}/restock-history`),
+    alerts: () => request<Consumable[]>('/consumables/alerts/list'),
+  },
+  waitlist: {
+    list: (params?: Record<string, any>) => {
+      const qs = params ? '?' + new URLSearchParams(params as any).toString() : '';
+      return request<Waitlist[]>(`/waitlist${qs}`);
+    },
+    join: (data: any) =>
+      request<Waitlist>('/waitlist', { method: 'POST', body: JSON.stringify(data) }),
+    cancel: (id: number) =>
+      request<void>(`/waitlist/${id}/cancel`, { method: 'PUT' }),
+    position: (id: number) => request<{ position: number }>(`/waitlist/${id}/position`),
+  },
+  reports: {
+    templates: () => request<ReportTemplate[]>('/reports/templates'),
+    getTemplate: (id: number) => request<ReportTemplate>(`/reports/templates/${id}`),
+    createTemplate: (data: any) =>
+      request<ReportTemplate>('/reports/templates', { method: 'POST', body: JSON.stringify(data) }),
+    deleteTemplate: (id: number) => request<void>(`/reports/templates/${id}`, { method: 'DELETE' }),
+    generate: (data: any) =>
+      request<any[]>('/reports/generate', { method: 'POST', body: JSON.stringify(data) }),
+    exportCsv: (params: Record<string, any>) => {
+      const qs = '?' + new URLSearchParams(params as any).toString();
+      return request<string>(`/reports/export/csv${qs}`);
+    },
+    exportPdf: (params: Record<string, any>) => {
+      const qs = '?' + new URLSearchParams(params as any).toString();
+      return request<string>(`/reports/export/pdf${qs}`);
     },
   },
 };

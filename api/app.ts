@@ -19,6 +19,11 @@ import usageRoutes from './routes/usage.js'
 import trainingRoutes from './routes/training.js'
 import statisticsRoutes from './routes/statistics.js'
 import maintenanceRoutes from './routes/maintenance.js'
+import borrowRoutes from './routes/borrow.js'
+import projectRoutes from './routes/project.js'
+import consumableRoutes from './routes/consumable.js'
+import waitlistRoutes from './routes/waitlist.js'
+import reportRoutes from './routes/report.js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -40,6 +45,11 @@ app.use('/api/usage', usageRoutes)
 app.use('/api/trainings', trainingRoutes)
 app.use('/api/statistics', statisticsRoutes)
 app.use('/api/maintenance', maintenanceRoutes)
+app.use('/api/borrows', borrowRoutes)
+app.use('/api/projects', projectRoutes)
+app.use('/api/consumables', consumableRoutes)
+app.use('/api/waitlist', waitlistRoutes)
+app.use('/api/reports', reportRoutes)
 
 app.use(
   '/api/health',

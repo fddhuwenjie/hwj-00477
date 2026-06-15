@@ -45,6 +45,7 @@ export interface Reservation {
   equipment_id: number;
   student_id: number;
   tutor_id: number;
+  project_id?: number;
   reserve_date: string;
   time_slot: TimeSlot;
   purpose: string;
@@ -54,6 +55,7 @@ export interface Reservation {
   equipment_name?: string;
   student_name?: string;
   tutor_name?: string;
+  project_name?: string;
 }
 
 export interface UsageLog {
@@ -137,6 +139,116 @@ export interface MaintenanceRecord {
   cost?: number;
   equipment_name?: string;
   maintainer_name?: string;
+}
+
+export type BorrowStatus = 'pending' | 'approved' | 'rejected' | 'returned';
+
+export interface EquipmentBorrow {
+  id: number;
+  equipment_id: number;
+  borrower_id: number;
+  from_lab_id: number;
+  to_lab_id: number;
+  borrow_date: string;
+  return_date: string;
+  status: BorrowStatus;
+  created_at: string;
+  approved_at?: string;
+  equipment_name?: string;
+  borrower_name?: string;
+  from_lab_name?: string;
+  to_lab_name?: string;
+}
+
+export interface Project {
+  id: number;
+  name: string;
+  tutor_id: number;
+  start_date: string;
+  end_date: string;
+  description?: string;
+  created_at: string;
+  tutor_name?: string;
+  members?: ProjectMember[];
+  equipment_list?: ProjectEquipment[];
+}
+
+export interface ProjectMember {
+  id: number;
+  project_id: number;
+  student_id: number;
+  student_name?: string;
+  joined_at: string;
+}
+
+export interface ProjectEquipment {
+  id: number;
+  project_id: number;
+  equipment_id: number;
+  equipment_name?: string;
+}
+
+export interface Consumable {
+  id: number;
+  name: string;
+  equipment_id: number;
+  current_stock: number;
+  safety_stock: number;
+  unit: string;
+  unit_price: number;
+  supplier?: string;
+  equipment_name?: string;
+}
+
+export interface ConsumableUsage {
+  id: number;
+  consumable_id: number;
+  usage_log_id?: number;
+  quantity: number;
+  used_at: string;
+  user_id: number;
+  consumable_name?: string;
+  user_name?: string;
+}
+
+export interface ConsumableRestock {
+  id: number;
+  consumable_id: number;
+  quantity: number;
+  unit_price: number;
+  restocked_at: string;
+  operator_id: number;
+  consumable_name?: string;
+  operator_name?: string;
+}
+
+export type WaitlistStatus = 'waiting' | 'promoted' | 'cancelled';
+
+export interface Waitlist {
+  id: number;
+  equipment_id: number;
+  student_id: number;
+  reserve_date: string;
+  time_slot: TimeSlot;
+  purpose: string;
+  status: WaitlistStatus;
+  created_at: string;
+  promoted_at?: string;
+  equipment_name?: string;
+  student_name?: string;
+  position?: number;
+}
+
+export interface ReportTemplate {
+  id: number;
+  name: string;
+  dimensions: string[];
+  metrics: string[];
+  date_range_start?: string;
+  date_range_end?: string;
+  created_by: number;
+  created_at: string;
+  creator_name?: string;
 }
 
 export interface ApiResponse<T = unknown> {

@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, Calendar, AlertTriangle, Wrench, Info } from 'lucide-react';
+import { ArrowLeft, Calendar, AlertTriangle, Wrench, Info, Package } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { CATEGORY_LABELS, STATUS_LABELS, STATUS_COLORS, formatDate, formatDateTime, toast } from '../lib/utils.js';
-import type { Equipment, UsageLog, MaintenanceRecord } from '../../shared/types.js';
+import type { Equipment, UsageLog, MaintenanceRecord, Consumable, ConsumableUsage } from '../../shared/types.js';
+import { useAuthStore } from '../store/auth.js';
 
 export default function EquipmentDetail() {
   const { id } = useParams();
@@ -12,6 +13,13 @@ export default function EquipmentDetail() {
   const [logs, setLogs] = useState<UsageLog[]>([]);
   const [records, setRecords] = useState<MaintenanceRecord[]>([]);
   const [lifecycle, setLifecycle] = useState<any>(null);
+  const [consumables, setConsumables] = useState<Consumable[]>([]);
+  const [usageHistories, setUsageHistories] = useState<Record<number, ConsumableUsage[]>>({});
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [restockTarget, setRestockTarget] = useState<Consumable | null>(null);
+  const [addForm, setAddForm] = useState({ name: '', current_stock: 0, safety_stock: 0, unit: '', unit_price: 0, supplier: '' });
+  const [restockForm, setRestockForm] = useState({ quantity: 0, unit_price: 0 });
+  const { user } = useAuthStore();
   const [tab, setTab] = useState('info');
 
   useEffect(() => {
@@ -20,16 +28,25 @@ export default function EquipmentDetail() {
 
   const loadData = async (eqId: number) => {
     try {
-      const [eq, lg, rc, lc] = await Promise.all([
+      const [eq, lg, rc, lc, cons] = await Promise.all([
         api.equipment.get(eqId),
         api.usage.logs().then(l => l.filter(x => x.equipment_id === eqId)),
         api.maintenance.records(eqId),
         api.maintenance.lifecycle(eqId),
+        api.consumables.list({ equipment_id: eqId }),
       ]);
       setEquipment(eq);
       setLogs(lg);
       setRecords(rc);
       setLifecycle(lc);
+      setConsumables(cons);
+      const histories: Record<number, ConsumableUsage[]> = {};
+      await Promise.all(cons.map(async c => {
+        try {
+          histories[c.id] = await api.consumables.usageHistory(c.id);
+        } catch { histories[c.id] = []; }
+      }));
+      setUsageHistories(histories);
     } catch (err: any) {
       toast(err.message, 'error');
     }
@@ -87,6 +104,7 @@ export default function EquipmentDetail() {
             { k: 'info', label: '注意事项', icon: Info },
             { k: 'usage', label: '使用记录', icon: Calendar },
             { k: 'maint', label: '维护记录', icon: Wrench },
+            { k: 'consumable', label: '耗材库存', icon: Package },
           ].map(t => {
             const Icon = t.icon;
             return (
@@ -139,8 +157,113 @@ export default function EquipmentDetail() {
               </table>
             )
           )}
+          {tab === 'consumable' && (
+            <div>
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-sm font-medium text-slate-700">耗材清单</h3>
+                {user?.role === 'admin' && (
+                  <button className="btn-primary text-sm" onClick={() => setShowAddModal(true)}>添加耗材</button>
+                )}
+              </div>
+              {consumables.length === 0 ? <p className="text-slate-400 text-sm py-8 text-center">暂无耗材</p> : (
+                <table className="table">
+                  <thead><tr><th>耗材名称</th><th>当前库存</th><th>安全库存线</th><th>单位</th><th>单价</th><th>供应商</th><th>状态</th>{user?.role === 'admin' && <th>操作</th>}</tr></thead>
+                  <tbody>
+                    {consumables.map(c => {
+                      const isLow = c.current_stock < c.safety_stock;
+                      return (
+                        <tr key={c.id} className={isLow ? 'bg-amber-50' : ''}>
+                          <td className="font-medium">{c.name}</td>
+                          <td>{c.current_stock}</td>
+                          <td>{c.safety_stock}</td>
+                          <td>{c.unit}</td>
+                          <td>¥{Number(c.unit_price).toLocaleString()}</td>
+                          <td>{c.supplier || '-'}</td>
+                          <td>{isLow ? <span className="badge bg-red-100 text-red-700">库存不足</span> : <span className="badge bg-emerald-100 text-emerald-700">正常</span>}</td>
+                          {user?.role === 'admin' && (
+                            <td><button className="text-sky-600 text-sm hover:underline" onClick={() => { setRestockTarget(c); setRestockForm({ quantity: 0, unit_price: c.unit_price }); }}>入库</button></td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+              {consumables.length > 0 && (
+                <div className="mt-8">
+                  <h3 className="text-sm font-medium text-slate-700 mb-3">耗材使用记录</h3>
+                  {Object.values(usageHistories).flat().length === 0 ? <p className="text-slate-400 text-sm py-4 text-center">暂无使用记录</p> : (
+                    <table className="table">
+                      <thead><tr><th>耗材名称</th><th>使用人</th><th>使用数量</th><th>使用时间</th></tr></thead>
+                      <tbody>
+                        {consumables.map(c => (usageHistories[c.id] || []).map(u => (
+                          <tr key={u.id}>
+                            <td>{c.name}</td>
+                            <td>{u.user_name || '-'}</td>
+                            <td>{u.quantity}</td>
+                            <td>{formatDateTime(u.used_at)}</td>
+                          </tr>
+                        )))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
+
+      {showAddModal && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50" onClick={() => setShowAddModal(false)}>
+          <div className="bg-white rounded-lg p-6 w-full max-w-md" onClick={e => e.stopPropagation()}>
+            <h3 className="text-lg font-bold mb-4">添加耗材</h3>
+            <div className="space-y-3">
+              <div><label className="block text-sm text-slate-600 mb-1">耗材名称</label><input className="input" value={addForm.name} onChange={e => setAddForm(f => ({ ...f, name: e.target.value }))} /></div>
+              <div><label className="block text-sm text-slate-600 mb-1">当前库存</label><input type="number" className="input" value={addForm.current_stock} onChange={e => setAddForm(f => ({ ...f, current_stock: Number(e.target.value) }))} /></div>
+              <div><label className="block text-sm text-slate-600 mb-1">安全库存线</label><input type="number" className="input" value={addForm.safety_stock} onChange={e => setAddForm(f => ({ ...f, safety_stock: Number(e.target.value) }))} /></div>
+              <div><label className="block text-sm text-slate-600 mb-1">单位</label><input className="input" value={addForm.unit} onChange={e => setAddForm(f => ({ ...f, unit: e.target.value }))} /></div>
+              <div><label className="block text-sm text-slate-600 mb-1">单价</label><input type="number" className="input" value={addForm.unit_price} onChange={e => setAddForm(f => ({ ...f, unit_price: Number(e.target.value) }))} /></div>
+              <div><label className="block text-sm text-slate-600 mb-1">供应商</label><input className="input" value={addForm.supplier} onChange={e => setAddForm(f => ({ ...f, supplier: e.target.value }))} /></div>
+            </div>
+            <div className="flex justify-end gap-3 mt-5">
+              <button className="btn-secondary" onClick={() => setShowAddModal(false)}>取消</button>
+              <button className="btn-primary" onClick={async () => {
+                try {
+                  await api.consumables.create({ ...addForm, equipment_id: Number(id) });
+                  toast('耗材已添加', 'success');
+                  setShowAddModal(false);
+                  setAddForm({ name: '', current_stock: 0, safety_stock: 0, unit: '', unit_price: 0, supplier: '' });
+                  loadData(Number(id));
+                } catch (err: any) { toast(err.message, 'error'); }
+              }}>确认</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {restockTarget && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50" onClick={() => setRestockTarget(null)}>
+          <div className="bg-white rounded-lg p-6 w-full max-w-sm" onClick={e => e.stopPropagation()}>
+            <h3 className="text-lg font-bold mb-4">入库 - {restockTarget.name}</h3>
+            <div className="space-y-3">
+              <div><label className="block text-sm text-slate-600 mb-1">入库数量</label><input type="number" className="input" value={restockForm.quantity} onChange={e => setRestockForm(f => ({ ...f, quantity: Number(e.target.value) }))} /></div>
+              <div><label className="block text-sm text-slate-600 mb-1">单价</label><input type="number" className="input" value={restockForm.unit_price} onChange={e => setRestockForm(f => ({ ...f, unit_price: Number(e.target.value) }))} /></div>
+            </div>
+            <div className="flex justify-end gap-3 mt-5">
+              <button className="btn-secondary" onClick={() => setRestockTarget(null)}>取消</button>
+              <button className="btn-primary" onClick={async () => {
+                try {
+                  await api.consumables.restock(restockTarget.id, restockForm);
+                  toast('入库成功', 'success');
+                  setRestockTarget(null);
+                  loadData(Number(id));
+                } catch (err: any) { toast(err.message, 'error'); }
+              }}>确认</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

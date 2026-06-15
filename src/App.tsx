@@ -10,6 +10,9 @@ import UsagePage from "@/pages/Usage";
 import TrainingPage from "@/pages/Training";
 import StatisticsPage from "@/pages/Statistics";
 import MaintenancePage from "@/pages/Maintenance";
+import BorrowPage from "@/pages/Borrow";
+import ProjectPage from "@/pages/Project";
+import ReportPage from "@/pages/Report";
 import { useAuthStore } from "@/store/auth.js";
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -63,6 +66,9 @@ export default function App() {
           <Route path="training" element={<TrainingPage />} />
           <Route path="statistics" element={<StatisticsPage />} />
           <Route path="maintenance" element={<MaintenancePage />} />
+          <Route path="borrow" element={<BorrowPage />} />
+          <Route path="project" element={<ProjectPage />} />
+          <Route path="report" element={<ReportPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>

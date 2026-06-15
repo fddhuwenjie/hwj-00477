@@ -34,11 +34,37 @@ export function initDatabase() {
       precautions TEXT
     );
 
+    CREATE TABLE IF NOT EXISTS projects (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      tutor_id INTEGER NOT NULL REFERENCES users(id),
+      start_date DATE NOT NULL,
+      end_date DATE NOT NULL,
+      description TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS project_members (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_id INTEGER NOT NULL REFERENCES projects(id),
+      student_id INTEGER NOT NULL REFERENCES users(id),
+      joined_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(project_id, student_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS project_equipment (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_id INTEGER NOT NULL REFERENCES projects(id),
+      equipment_id INTEGER NOT NULL REFERENCES equipment(id),
+      UNIQUE(project_id, equipment_id)
+    );
+
     CREATE TABLE IF NOT EXISTS reservations (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       equipment_id INTEGER NOT NULL REFERENCES equipment(id),
       student_id INTEGER NOT NULL REFERENCES users(id),
       tutor_id INTEGER NOT NULL REFERENCES users(id),
+      project_id INTEGER REFERENCES projects(id),
       reserve_date DATE NOT NULL,
       time_slot TEXT NOT NULL CHECK(time_slot IN ('morning','afternoon','evening')),
       purpose TEXT NOT NULL,
@@ -121,15 +147,88 @@ export function initDatabase() {
       cost DECIMAL(10,2) DEFAULT 0
     );
 
+    CREATE TABLE IF NOT EXISTS equipment_borrows (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      equipment_id INTEGER NOT NULL REFERENCES equipment(id),
+      borrower_id INTEGER NOT NULL REFERENCES users(id),
+      from_lab_id INTEGER NOT NULL REFERENCES labs(id),
+      to_lab_id INTEGER NOT NULL REFERENCES labs(id),
+      borrow_date DATE NOT NULL,
+      return_date DATE NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','returned')),
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      approved_at DATETIME
+    );
+
+    CREATE TABLE IF NOT EXISTS consumables (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      equipment_id INTEGER NOT NULL REFERENCES equipment(id),
+      current_stock INTEGER NOT NULL DEFAULT 0,
+      safety_stock INTEGER NOT NULL DEFAULT 0,
+      unit TEXT NOT NULL,
+      unit_price DECIMAL(10,2) NOT NULL DEFAULT 0,
+      supplier TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS consumable_usage (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      consumable_id INTEGER NOT NULL REFERENCES consumables(id),
+      usage_log_id INTEGER REFERENCES usage_logs(id),
+      quantity INTEGER NOT NULL,
+      used_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      user_id INTEGER NOT NULL REFERENCES users(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS consumable_restock (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      consumable_id INTEGER NOT NULL REFERENCES consumables(id),
+      quantity INTEGER NOT NULL,
+      unit_price DECIMAL(10,2) NOT NULL DEFAULT 0,
+      restocked_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      operator_id INTEGER NOT NULL REFERENCES users(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS waitlist (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      equipment_id INTEGER NOT NULL REFERENCES equipment(id),
+      student_id INTEGER NOT NULL REFERENCES users(id),
+      reserve_date DATE NOT NULL,
+      time_slot TEXT NOT NULL CHECK(time_slot IN ('morning','afternoon','evening')),
+      purpose TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'waiting' CHECK(status IN ('waiting','promoted','cancelled')),
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      promoted_at DATETIME
+    );
+
+    CREATE TABLE IF NOT EXISTS report_templates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      dimensions TEXT NOT NULL,
+      metrics TEXT NOT NULL,
+      date_range_start DATE,
+      date_range_end DATE,
+      created_by INTEGER NOT NULL REFERENCES users(id),
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
     CREATE INDEX IF NOT EXISTS idx_equipment_lab ON equipment(lab_id);
     CREATE INDEX IF NOT EXISTS idx_equipment_category ON equipment(category);
     CREATE INDEX IF NOT EXISTS idx_equipment_status ON equipment(status);
     CREATE INDEX IF NOT EXISTS idx_reservations_equipment ON reservations(equipment_id, reserve_date, time_slot);
     CREATE INDEX IF NOT EXISTS idx_reservations_student ON reservations(student_id);
     CREATE INDEX IF NOT EXISTS idx_reservations_tutor ON reservations(tutor_id);
+    CREATE INDEX IF NOT EXISTS idx_reservations_project ON reservations(project_id);
     CREATE INDEX IF NOT EXISTS idx_usage_logs_equipment ON usage_logs(equipment_id);
     CREATE INDEX IF NOT EXISTS idx_fault_reports_equipment ON fault_reports(equipment_id);
     CREATE INDEX IF NOT EXISTS idx_training_qualifications_user ON training_qualifications(user_id, category);
+    CREATE INDEX IF NOT EXISTS idx_equipment_borrows_equipment ON equipment_borrows(equipment_id);
+    CREATE INDEX IF NOT EXISTS idx_equipment_borrows_status ON equipment_borrows(status);
+    CREATE INDEX IF NOT EXISTS idx_project_members_project ON project_members(project_id);
+    CREATE INDEX IF NOT EXISTS idx_project_equipment_project ON project_equipment(project_id);
+    CREATE INDEX IF NOT EXISTS idx_consumables_equipment ON consumables(equipment_id);
+    CREATE INDEX IF NOT EXISTS idx_waitlist_equipment ON waitlist(equipment_id, reserve_date, time_slot, status);
+    CREATE INDEX IF NOT EXISTS idx_waitlist_student ON waitlist(student_id);
   `);
 
   const labCount = db.prepare('SELECT COUNT(*) as count FROM labs').get() as { count: number };
@@ -149,6 +248,7 @@ function seedData() {
 
   const insertLab = db.prepare('INSERT INTO labs (name, location, description) VALUES (?, ?, ?)');
   const labResult = insertLab.run('综合实验中心A', '理工楼3层301室', '高校直属综合性实验室，配备各类科研设备，支持材料、电子、光学等多学科实验');
+  const lab2Result = insertLab.run('材料科学实验中心B', '理工楼5层501室', '材料科学专业实验室，配备材料表征和化学分析设备');
 
   const insertUser = db.prepare('INSERT INTO users (username, password, name, role, email, phone) VALUES (?, ?, ?, ?, ?, ?)');
   const adminId = insertUser.run('admin', 'admin123', '系统管理员', 'admin', 'admin@lab.edu.cn', '13800000001').lastInsertRowid;
@@ -331,4 +431,50 @@ function seedData() {
   insertMaintenanceRecord.run(eq1Id, 1, tutor1Id, formatDate(addDays(today, -20)), '完成真空系统检查，更换密封圈，电子枪清洗测试', '真空密封圈x1', 1500);
   insertMaintenanceRecord.run(eq7Id, 7, tutor2Id, formatDate(addDays(today, -15)), '完成管路系统清洗，更换在线过滤器，检测器校准', '在线过滤器x2', 800);
   insertMaintenanceRecord.run(eq8Id, 8, adminId, formatDate(addDays(today, -10)), '完成系统除尘，电源模块检查，硬盘健康检测，系统优化', null, 0);
+
+  const lab1Id = labResult.lastInsertRowid;
+  const lab2Id = lab2Result.lastInsertRowid;
+
+  const insertBorrow = db.prepare(`INSERT INTO equipment_borrows
+    (equipment_id, borrower_id, from_lab_id, to_lab_id, borrow_date, return_date, status, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))`);
+  insertBorrow.run(eq2Id, student3Id, lab1Id, lab2Id, formatDate(today), formatDate(addDays(today, 7)), 'pending');
+  insertBorrow.run(eq4Id, student4Id, lab1Id, lab2Id, formatDate(addDays(today, -5)), formatDate(addDays(today, 5)), 'approved');
+
+  const insertProject = db.prepare('INSERT INTO projects (name, tutor_id, start_date, end_date, description) VALUES (?, ?, ?, ?, ?)');
+  const proj1Id = insertProject.run('纳米材料表面改性研究', tutor1Id, formatDate(addDays(today, -60)), formatDate(addDays(today, 120)), '研究纳米材料表面改性方法及其对材料性能的影响').lastInsertRowid;
+  const proj2Id = insertProject.run('光电功能材料合成与表征', tutor2Id, formatDate(addDays(today, -30)), formatDate(addDays(today, 90)), '开展光电功能材料的新型合成方法研究，并系统表征其光学和电学性能').lastInsertRowid;
+
+  const insertProjectMember = db.prepare('INSERT INTO project_members (project_id, student_id) VALUES (?, ?)');
+  insertProjectMember.run(proj1Id, student1Id);
+  insertProjectMember.run(proj1Id, student2Id);
+  insertProjectMember.run(proj2Id, student3Id);
+  insertProjectMember.run(proj2Id, student4Id);
+
+  const insertProjectEquipment = db.prepare('INSERT INTO project_equipment (project_id, equipment_id) VALUES (?, ?)');
+  insertProjectEquipment.run(proj1Id, eq1Id);
+  insertProjectEquipment.run(proj1Id, eq2Id);
+  insertProjectEquipment.run(proj2Id, eq3Id);
+  insertProjectEquipment.run(proj2Id, eq4Id);
+
+  const insertConsumable = db.prepare(`INSERT INTO consumables
+    (name, equipment_id, current_stock, safety_stock, unit, unit_price, supplier) VALUES (?, ?, ?, ?, ?, ?, ?)`);
+  const c1Id = insertConsumable.run('导电胶带', eq1Id, 15, 5, '卷', 25.00, '中科耗材有限公司').lastInsertRowid;
+  const c2Id = insertConsumable.run('金溅射靶材', eq1Id, 8, 3, '片', 350.00, '高纯材料科技公司').lastInsertRowid;
+  const c3Id = insertConsumable.run('X射线管', eq2Id, 3, 2, '支', 12000.00, 'Bruker原厂').lastInsertRowid;
+  const c4Id = insertConsumable.run('荧光抗体', eq3Id, 20, 5, '支', 180.00, '生物试剂供应商').lastInsertRowid;
+  const c5Id = insertConsumable.run('比色皿', eq4Id, 30, 10, '对', 45.00, '光学仪器配件厂').lastInsertRowid;
+  const c6Id = insertConsumable.run('色谱柱', eq7Id, 4, 2, '根', 2800.00, 'Agilent原厂').lastInsertRowid;
+  const c7Id = insertConsumable.run('流动相甲醇', eq7Id, 10, 3, '瓶', 120.00, '化学试剂公司').lastInsertRowid;
+
+  const insertConsumableUsage = db.prepare(`INSERT INTO consumable_usage
+    (consumable_id, quantity, user_id) VALUES (?, ?, ?)`);
+  insertConsumableUsage.run(c1Id, 2, student1Id);
+  insertConsumableUsage.run(c4Id, 3, student3Id);
+  insertConsumableUsage.run(c7Id, 1, student5Id);
+
+  const insertWaitlist = db.prepare(`INSERT INTO waitlist
+    (equipment_id, student_id, reserve_date, time_slot, purpose, status, created_at) VALUES (?, ?, ?, ?, ?, ?, datetime('now'))`);
+  insertWaitlist.run(eq1Id, student2Id, formatDate(addDays(today, 2)), 'morning', '纳米颗粒形貌观察', 'waiting');
+  insertWaitlist.run(eq3Id, student5Id, formatDate(addDays(today, 1)), 'afternoon', '细胞荧光标记观察', 'waiting');
 }

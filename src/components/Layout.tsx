@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Cpu, Calendar, ClipboardList, GraduationCap,
-  BarChart3, Wrench, LogOut, Menu, X, User, ChevronRight
+  BarChart3, Wrench, LogOut, Menu, X, User, ChevronRight,
+  ArrowRightLeft, FolderKanban, FileBarChart
 } from 'lucide-react';
 import { useAuthStore } from '../store/auth.js';
 import { ROLE_LABELS } from '../lib/utils.js';
@@ -12,8 +13,11 @@ const navItems = [
   { path: '/dashboard', label: '仪表盘', icon: LayoutDashboard, roles: ['student', 'tutor', 'admin'] },
   { path: '/equipment', label: '设备管理', icon: Cpu, roles: ['student', 'tutor', 'admin'] },
   { path: '/reservation', label: '预约中心', icon: Calendar, roles: ['student', 'tutor', 'admin'] },
+  { path: '/borrow', label: '跨室借用', icon: ArrowRightLeft, roles: ['student', 'tutor', 'admin'] },
+  { path: '/project', label: '项目管理', icon: FolderKanban, roles: ['student', 'tutor', 'admin'] },
   { path: '/usage', label: '使用日志', icon: ClipboardList, roles: ['student', 'tutor', 'admin'] },
   { path: '/training', label: '培训管理', icon: GraduationCap, roles: ['student', 'tutor', 'admin'] },
+  { path: '/report', label: '报表中心', icon: FileBarChart, roles: ['tutor', 'admin'] },
   { path: '/statistics', label: '统计分析', icon: BarChart3, roles: ['tutor', 'admin'] },
   { path: '/maintenance', label: '维护保养', icon: Wrench, roles: ['admin', 'tutor'] },
 ];

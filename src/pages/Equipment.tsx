@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, Plus, Eye, Edit, Trash2, X } from 'lucide-react';
+import { Search, Plus, Eye, Edit, Trash2, X, ArrowRightLeft } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useAuthStore } from '../store/auth.js';
 import { CATEGORY_LABELS, STATUS_LABELS, STATUS_COLORS, formatDate, toast } from '../lib/utils.js';
@@ -121,12 +121,18 @@ export default function EquipmentPage() {
                 <span className={`badge ${STATUS_COLORS[eq.status]}`}>{STATUS_LABELS[eq.status]}</span>
               </div>
               <p className="text-sm text-slate-500 mb-1">型号：{eq.model}</p>
-              <p className="text-sm text-slate-500 mb-1">{CATEGORY_LABELS[eq.category]} · {eq.lab_name}</p>
+              <p className="text-sm text-slate-500 mb-1">实验室：{eq.lab_name}</p>
+              <p className="text-sm text-slate-500 mb-1">{CATEGORY_LABELS[eq.category]}</p>
               <p className="text-xs text-slate-400 mb-3">编号：{eq.purchase_no}</p>
               <div className="flex gap-2">
                 <button className="btn-secondary flex-1 h-8 text-xs" onClick={() => navigate(`/equipment/${eq.id}`)}>
                   <Eye size={14} className="mr-1" />详情
                 </button>
+                {user?.role === 'student' && (
+                  <button className="btn-secondary flex-1 h-8 text-xs" onClick={() => navigate('/borrow', { state: { equipmentId: eq.id } })}>
+                    <ArrowRightLeft size={14} className="mr-1" />申请借用
+                  </button>
+                )}
                 {user?.role === 'admin' && (
                   <>
                     <button className="btn-secondary h-8 px-3" onClick={() => { setEditing(eq); setFormData(eq); setShowModal(true); }}>
